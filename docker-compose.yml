@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  polda-bali:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: polda-bali-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_TELEMETRY_DISABLED=1
+    volumes:
+      # Optional: jika perlu mount file Excel dari host
+      - ./public:/app/public:ro
+    networks:
+      - polda-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  polda-network:
+    driver: bridge
