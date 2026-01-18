@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import type { MarkerItem } from "./components/MapLibre3D";
+import { 
+  loadKejahatanByRegion, 
+  getJenisKejadianColor,
+  getJenisKejadianIcon,
+  type KejahatanData 
+} from "./utils/excelReader";
 
 const MapLibre3D = dynamic(
   () => import("./components/MapLibre3D").then((mod) => mod.default),
@@ -28,19 +34,85 @@ const MapLibre3D = dynamic(
 );
 
 export default function Home() {
-  const [markers] = useState<MarkerItem[]>([
-    { id: "polda-bali", lat: -8.6705, lng: 115.2126, label: "Polda Bali" },
-    { id: "polres-denpasar", lat: -8.6500, lng: 115.2167, label: "Polres Denpasar" },
-    { id: "polres-badung", lat: -8.5833, lng: 115.1667, label: "Polres Badung" },
-    { id: "polres-gianyar", lat: -8.5333, lng: 115.3333, label: "Polres Gianyar" },
-    { id: "polres-tabanan", lat: -8.5333, lng: 115.1167, label: "Polres Tabanan" },
-    { id: "polres-buleleng", lat: -8.1167, lng: 115.0833, label: "Polres Buleleng" },
-    { id: "polres-karangasem", lat: -8.4500, lng: 115.6167, label: "Polres Karangasem" },
-    { id: "polres-klungkung", lat: -8.5333, lng: 115.4000, label: "Polres Klungkung" },
-    { id: "polres-jembrana", lat: -8.3667, lng: 114.6667, label: "Polres Jembrana" },
+  const [polresMarkers] = useState<MarkerItem[]>([
+    { id: "polda-bali", lat: -8.6487572, lng: 115.2226363, label: "Polda Bali", isPolres: true },
+    { id: "polres-denpasar", lat: -8.6484854, lng: 115.1780204, label: "Polres Denpasar", isPolres: true },
+    { id: "polres-badung", lat: -8.5611641, lng: 115.1699144, label: "Polres Badung", isPolres: true },
+    { id: "polres-gianyar", lat: -8.5415852, lng: 115.3206274, label: "Polres Gianyar", isPolres: true },
+    { id: "polres-tabanan", lat: -8.5392915, lng: 115.1304024, label: "Polres Tabanan", isPolres: true },
+    { id: "polres-buleleng", lat: -8.1123615, lng: 115.0880604, label: "Polres Buleleng", isPolres: true },
+    { id: "polres-karangasem", lat: -8.4547855, lng: 115.6157795, label: "Polres Karangasem", isPolres: true },
+    { id: "polres-klungkung", lat: -8.5344708, lng: 115.397438, label: "Polres Klungkung", isPolres: true },
+    { id: "polres-jembrana", lat: -8.3593452, lng: 114.6223244, label: "Polres Jembrana", isPolres: true },
+    { id: "polres-bangli", lat: -8.4627853, lng: 115.3520016, label: "Polres Bangli", isPolres: true },
   ]);
 
+  const [kejahatanMarkers, setKejahatanMarkers] = useState<MarkerItem[]>([]);
+  const [selectedPolres, setSelectedPolres] = useState<MarkerItem | null>(null);
   const [selectedMarker, setSelectedMarker] = useState<MarkerItem | null>(null);
+  const [isLoadingKejahatan, setIsLoadingKejahatan] = useState(false);
+  const [kejahatanData, setKejahatanData] = useState<KejahatanData[]>([]);
+
+  // Load data kejahatan saat polres diklik
+  useEffect(() => {
+    async function loadKejahatanData() {
+      if (!selectedPolres) {
+        setKejahatanMarkers([]);
+        setKejahatanData([]);
+        return;
+      }
+
+      setIsLoadingKejahatan(true);
+      try {
+        const data = await loadKejahatanByRegion(selectedPolres.label || '');
+        setKejahatanData(data);
+        
+        // Convert ke MarkerItem dengan warna sesuai jenis kejadian
+        const markers: MarkerItem[] = data.map(item => ({
+          id: item.id,
+          lat: item.lat,
+          lng: item.lng,
+          label: `${item.jenisKejadian} - ${item.satker}`,
+          color: getJenisKejadianColor(item.jenisKejadian),
+          jenisKejadian: item.jenisKejadian,
+          satker: item.satker,
+          tanggal: item.tanggal,
+          jam: item.jam,
+          kronologi: item.kronologi,
+          isPolres: false,
+        }));
+        
+        setKejahatanMarkers(markers);
+      } catch (error) {
+        console.error("Error loading kejahatan data:", error);
+        setKejahatanMarkers([]);
+        setKejahatanData([]);
+      } finally {
+        setIsLoadingKejahatan(false);
+      }
+    }
+
+    loadKejahatanData();
+  }, [selectedPolres]);
+
+  // Combine markers
+  const allMarkers = [...polresMarkers, ...kejahatanMarkers];
+
+  const handlePolresClick = (marker: MarkerItem) => {
+    if (marker.isPolres) {
+      // Toggle: jika polres yang sama diklik lagi, clear selection
+      if (selectedPolres?.id === marker.id) {
+        setSelectedPolres(null);
+        setSelectedMarker(null);
+      } else {
+        setSelectedPolres(marker);
+        setSelectedMarker(marker);
+      }
+    } else {
+      // Klik pada marker kejahatan
+      setSelectedMarker(marker);
+    }
+  };
 
   return (
     <div style={{ position: "relative", height: "100vh", width: "100vw", overflow: "hidden" }}>
@@ -110,7 +182,7 @@ export default function Home() {
             }}
           >
             <h2 style={{ fontSize: 16, fontWeight: 600, color: "#202124", margin: 0 }}>
-              Locations ({markers.length})
+              {selectedPolres ? `Kejahatan ${selectedPolres.label}` : "Cabang Polisi"}
             </h2>
             <span
               style={{
@@ -122,65 +194,181 @@ export default function Home() {
                 fontWeight: 500,
               }}
             >
-              Active
+              {selectedPolres ? `${kejahatanMarkers.length} kasus` : `${polresMarkers.length} cabang`}
             </span>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {markers.map((marker) => (
+          {selectedPolres && (
+            <div style={{ marginBottom: 16 }}>
               <button
-                key={marker.id}
-                onClick={() => setSelectedMarker(marker)}
+                onClick={() => {
+                  setSelectedPolres(null);
+                  setSelectedMarker(null);
+                }}
                 style={{
-                  padding: "12px 16px",
-                  background:
-                    selectedMarker?.id === marker.id ? "#e8f0fe" : "#f8f9fa",
-                  border:
-                    selectedMarker?.id === marker.id
-                      ? "2px solid #1a73e8"
-                      : "2px solid transparent",
-                  borderRadius: 8,
+                  padding: "8px 12px",
+                  background: "#f1f3f4",
+                  border: "1px solid #dadce0",
+                  borderRadius: 6,
                   cursor: "pointer",
-                  textAlign: "left",
-                  transition: "all 0.2s",
-                }}
-                onMouseEnter={(e) => {
-                  if (selectedMarker?.id !== marker.id) {
-                    e.currentTarget.style.background = "#f1f3f4";
-                    e.currentTarget.style.borderColor = "#dadce0";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (selectedMarker?.id !== marker.id) {
-                    e.currentTarget.style.background = "#f8f9fa";
-                    e.currentTarget.style.borderColor = "transparent";
-                  }
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: "#202124",
+                  width: "100%",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span style={{ fontSize: 18 }}>🚓</span>
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 600,
-                        color: "#202124",
-                        marginBottom: 4,
-                      }}
-                    >
-                      {marker.label || marker.id}
-                    </div>
-                    <div style={{ fontSize: 12, color: "#5f6368" }}>
-                      {marker.lat.toFixed(4)}, {marker.lng.toFixed(4)}
-                    </div>
-                  </div>
-                  {selectedMarker?.id === marker.id && (
-                    <span style={{ fontSize: 16, color: "#1a73e8" }}>→</span>
-                  )}
-                </div>
+                ← Kembali ke Daftar Cabang
               </button>
-            ))}
-          </div>
+            </div>
+          )}
+
+          {isLoadingKejahatan && selectedPolres && (
+            <div style={{ padding: "20px", textAlign: "center", color: "#5f6368" }}>
+              Memuat data kejahatan...
+            </div>
+          )}
+
+          {!selectedPolres ? (
+            // Tampilkan daftar polres
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {polresMarkers.map((marker) => {
+                // Di dalam blok !selectedPolres, tidak ada yang dipilih
+                const isSelected = false;
+                return (
+                <button
+                  key={marker.id}
+                  onClick={() => handlePolresClick(marker)}
+                  style={{
+                    padding: "12px 16px",
+                    background:
+                      isSelected ? "#e8f0fe" : "#f8f9fa",
+                    border:
+                      isSelected
+                        ? "2px solid #1a73e8"
+                        : "2px solid transparent",
+                    borderRadius: 8,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    transition: "all 0.2s",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.background = "#f1f3f4";
+                      e.currentTarget.style.borderColor = "#dadce0";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isSelected) {
+                      e.currentTarget.style.background = "#f8f9fa";
+                      e.currentTarget.style.borderColor = "transparent";
+                    }
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{ fontSize: 18 }}>🚓</span>
+                    <div style={{ flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          color: "#202124",
+                          marginBottom: 4,
+                        }}
+                      >
+                        {marker.label || marker.id}
+                      </div>
+                      <div style={{ fontSize: 12, color: "#5f6368" }}>
+                        Klik untuk lihat kejahatan
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <span style={{ fontSize: 16, color: "#1a73e8" }}>→</span>
+                    )}
+                  </div>
+                </button>
+                );
+              })}
+            </div>
+          ) : (
+            // Tampilkan daftar kejahatan
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {kejahatanMarkers.length === 0 && !isLoadingKejahatan && (
+                <div style={{ padding: "20px", textAlign: "center", color: "#5f6368" }}>
+                  Tidak ada data kejahatan untuk daerah ini
+                </div>
+              )}
+              {kejahatanMarkers.map((marker) => {
+                const kejahatan = kejahatanData.find(k => k.id === marker.id);
+                return (
+                  <button
+                    key={marker.id}
+                    onClick={() => handlePolresClick(marker)}
+                    style={{
+                      padding: "12px 16px",
+                      background:
+                        selectedMarker?.id === marker.id ? "#e8f0fe" : "#f8f9fa",
+                      border:
+                        selectedMarker?.id === marker.id
+                          ? "2px solid #1a73e8"
+                          : "2px solid transparent",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      textAlign: "left",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => {
+                      if (selectedMarker?.id !== marker.id) {
+                        e.currentTarget.style.background = "#f1f3f4";
+                        e.currentTarget.style.borderColor = "#dadce0";
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (selectedMarker?.id !== marker.id) {
+                        e.currentTarget.style.background = "#f8f9fa";
+                        e.currentTarget.style.borderColor = "transparent";
+                      }
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span style={{ fontSize: 18 }}>
+                        {getJenisKejadianIcon(marker.jenisKejadian || '')}
+                      </span>
+                      <div style={{ flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 600,
+                            color: "#202124",
+                            marginBottom: 4,
+                          }}
+                        >
+                          {marker.label || marker.id}
+                        </div>
+                        {kejahatan && (
+                          <>
+                            <div style={{ fontSize: 12, color: "#5f6368", marginBottom: 2 }}>
+                              {kejahatan.tanggal} {kejahatan.jam && `• ${kejahatan.jam}`}
+                            </div>
+                            {kejahatan.kronologi && (
+                              <div style={{ fontSize: 11, color: "#9aa0a6", marginTop: 4, 
+                                overflow: "hidden", textOverflow: "ellipsis", 
+                                display: "-webkit-box", WebkitLineClamp: 2, 
+                                WebkitBoxOrient: "vertical" }}>
+                                {kejahatan.kronologi}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      {selectedMarker?.id === marker.id && (
+                        <span style={{ fontSize: 16, color: "#1a73e8" }}>→</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </aside>
 
@@ -194,7 +382,7 @@ export default function Home() {
           bottom: 0,
         }}
       >
-        <MapLibre3D markers={markers} selectedMarker={selectedMarker} />
+        <MapLibre3D markers={allMarkers} selectedMarker={selectedMarker} />
       </main>
     </div>
   );
