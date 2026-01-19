@@ -52,6 +52,7 @@ export default function Home() {
   const [selectedMarker, setSelectedMarker] = useState<MarkerItem | null>(null);
   const [isLoadingKejahatan, setIsLoadingKejahatan] = useState(false);
   const [kejahatanData, setKejahatanData] = useState<KejahatanData[]>([]);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Load data kejahatan saat polres diklik
   useEffect(() => {
@@ -112,6 +113,10 @@ export default function Home() {
       // Klik pada marker kejahatan
       setSelectedMarker(marker);
     }
+    // Tutup sidebar pada mobile setelah memilih marker
+    if (window.innerWidth < 768) {
+      setIsSidebarOpen(false);
+    }
   };
 
   return (
@@ -132,6 +137,25 @@ export default function Home() {
           zIndex: 1000,
         }}
       >
+        {/* Hamburger Button */}
+        <button
+          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+          style={{
+            display: "none",
+            background: "transparent",
+            border: "none",
+            fontSize: 24,
+            cursor: "pointer",
+            color: "#202124",
+            padding: "8px",
+            marginRight: 12,
+            borderRadius: 4,
+          }}
+          className="hamburger-btn"
+        >
+          {isSidebarOpen ? "✕" : "☰"}
+        </button>
+
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div
             style={{
@@ -151,12 +175,30 @@ export default function Home() {
             <h1 style={{ fontSize: 20, fontWeight: 600, color: "#202124", margin: 0 }}>
               Polda Bali Tracking
             </h1>
-            <p style={{ fontSize: 13, color: "#5f6368", margin: 0 }}>
+            <p style={{ fontSize: 13, color: "#5f6368", margin: 0 }} className="header-subtitle">
               Real-time location monitoring
             </p>
           </div>
         </div>
       </header>
+
+      {/* Overlay untuk mobile */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(0, 0, 0, 0.5)",
+            zIndex: 998,
+            display: "none",
+          }}
+          className="sidebar-overlay"
+        />
+      )}
 
       {/* Sidebar */}
       <aside
@@ -170,7 +212,9 @@ export default function Home() {
           boxShadow: "2px 0 4px rgba(0,0,0,0.1)",
           overflowY: "auto",
           zIndex: 999,
+          transition: "left 0.3s ease",
         }}
+        className="sidebar"
       >
         <div style={{ padding: "16px 20px" }}>
           <div
@@ -380,10 +424,45 @@ export default function Home() {
           left: 320,
           right: 0,
           bottom: 0,
+          transition: "left 0.3s ease",
         }}
+        className="map-container"
       >
         <MapLibre3D markers={allMarkers} selectedMarker={selectedMarker} />
       </main>
+
+      {/* Responsive Styles */}
+      <style jsx>{`
+        @media (max-width: 768px) {
+          .hamburger-btn {
+            display: block !important;
+          }
+
+          .header-subtitle {
+            display: none !important;
+          }
+
+          .sidebar {
+            left: ${isSidebarOpen ? "0" : "-320px"} !important;
+            box-shadow: ${isSidebarOpen ? "4px 0 8px rgba(0,0,0,0.2)" : "none"} !important;
+          }
+
+          .sidebar-overlay {
+            display: ${isSidebarOpen ? "block" : "none"} !important;
+          }
+
+          .map-container {
+            left: 0 !important;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .sidebar {
+            width: 280px !important;
+            left: ${isSidebarOpen ? "0" : "-280px"} !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }

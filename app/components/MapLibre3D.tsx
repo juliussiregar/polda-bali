@@ -47,6 +47,8 @@ export default function MapLibre3D({
   const [detailBoxPosition, setDetailBoxPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [locationAddress, setLocationAddress] = useState<string>("");
+  const [isLoadingAddress, setIsLoadingAddress] = useState(false);
 
   // Load MapLibre GL dynamically
   useEffect(() => {
@@ -265,6 +267,7 @@ export default function MapLibre3D({
   useEffect(() => {
     if (!mapRef.current || !selectedMarker) {
       setShowDetailBox(false);
+      setLocationAddress("");
       return;
     }
 
@@ -279,6 +282,60 @@ export default function MapLibre3D({
     // Tampilkan detail box saat marker dipilih dan reset posisi ke kanan atas
     setShowDetailBox(true);
     setDetailBoxPosition(null); // Reset ke posisi default (kanan atas)
+
+    // Fetch alamat dari koordinat menggunakan Nominatim API
+    const fetchAddress = async () => {
+      setIsLoadingAddress(true);
+      setLocationAddress("");
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${selectedMarker.lat}&lon=${selectedMarker.lng}&zoom=18&addressdetails=1`,
+          {
+            headers: {
+              'Accept-Language': 'id',
+            }
+          }
+        );
+        const data = await response.json();
+        
+        if (data && data.address) {
+          const address = data.address;
+          const parts = [];
+          
+          // Ambil nama jalan
+          if (address.road) parts.push(address.road);
+          
+          // Ambil kelurahan/desa
+          if (address.village) parts.push(address.village);
+          else if (address.suburb) parts.push(address.suburb);
+          else if (address.neighbourhood) parts.push(address.neighbourhood);
+          
+          // Ambil kecamatan
+          if (address.municipality) parts.push(address.municipality);
+          else if (address.city_district) parts.push(address.city_district);
+          
+          // Ambil kota/kabupaten
+          if (address.city) parts.push(address.city);
+          else if (address.town) parts.push(address.town);
+          else if (address.county) parts.push(address.county);
+          
+          // Ambil provinsi
+          if (address.state) parts.push(address.state);
+          
+          const fullAddress = parts.length > 0 ? parts.join(", ") : data.display_name;
+          setLocationAddress(fullAddress);
+        } else {
+          setLocationAddress("Alamat tidak ditemukan");
+        }
+      } catch (error) {
+        console.error("Error fetching address:", error);
+        setLocationAddress("Gagal memuat alamat");
+      } finally {
+        setIsLoadingAddress(false);
+      }
+    };
+
+    fetchAddress();
   }, [selectedMarker]);
 
   // Handle drag untuk detail box - hanya di border
@@ -380,6 +437,7 @@ export default function MapLibre3D({
           gap: 8,
           zIndex: 1000,
         }}
+        className="map-controls"
       >
         <button
           onClick={() =>
@@ -460,6 +518,7 @@ export default function MapLibre3D({
             cursor: isDragging ? "grabbing" : "default",
             overflow: "hidden",
           }}
+          className="detail-box"
         >
           {/* Border drag areas - hanya di pinggir border */}
           {/* Top border */}
@@ -580,6 +639,39 @@ export default function MapLibre3D({
 
           {/* Detail Content */}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {/* Lokasi/Alamat */}
+            <div>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "#5f6368",
+                  marginBottom: 4,
+                  fontWeight: 500,
+                }}
+              >
+                📍 Lokasi
+              </div>
+              {isLoadingAddress ? (
+                <div style={{ fontSize: 13, color: "#9aa0a6", fontStyle: "italic" }}>
+                  Memuat alamat...
+                </div>
+              ) : locationAddress ? (
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: "#202124",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {locationAddress}
+                </div>
+              ) : (
+                <div style={{ fontSize: 13, color: "#9aa0a6", fontStyle: "italic" }}>
+                  Alamat tidak tersedia
+                </div>
+              )}
+            </div>
+
             {selectedMarker.jenisKejadian && (
               <div>
                 <div
@@ -693,6 +785,50 @@ export default function MapLibre3D({
           </div>
         </div>
       )}
+
+      {/* Responsive Styles untuk Detail Box */}
+      <style jsx>{`
+        @media (max-width: 768px) {
+          .detail-box {
+            max-width: calc(100% - 40px) !important;
+            left: 20px !important;
+            right: 20px !important;
+            width: auto !important;
+          }
+
+          .map-controls {
+            bottom: 10px !important;
+            left: 10px !important;
+            gap: 6px !important;
+          }
+
+          .map-controls button {
+            padding: 8px 12px !important;
+            font-size: 13px !important;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .detail-box {
+            max-width: calc(100% - 20px) !important;
+            left: 10px !important;
+            right: 10px !important;
+            top: auto !important;
+            bottom: 70px !important;
+          }
+
+          .map-controls {
+            flex-direction: column !important;
+            gap: 4px !important;
+          }
+
+          .map-controls button {
+            padding: 6px 10px !important;
+            font-size: 12px !important;
+            min-width: 70px;
+          }
+        }
+      `}</style>
     </div>
   );
 }
